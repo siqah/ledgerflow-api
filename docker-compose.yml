@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: ledgerflow-postgres
+    environment:
+      POSTGRES_DB: ledgerflow
+      POSTGRES_USER: ledgerflow
+      POSTGRES_PASSWORD: ledgerflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - ledgerflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledgerflow -d ledgerflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: ledgerflow-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ledgerflow
+      SPRING_DATASOURCE_USERNAME: ledgerflow
+      SPRING_DATASOURCE_PASSWORD: ledgerflow
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-ledgerflow-dev-secret-key-change-me-please-32-bytes-min}
+    ports:
+      - "8080:8080"
+
+volumes:
+  ledgerflow_pgdata:

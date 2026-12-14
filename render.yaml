@@ -1,0 +1,26 @@
+databases:
+  - name: ledgerflow-db
+    databaseName: ledgerflow
+    user: ledgerflow
+    plan: free
+
+services:
+  - type: web
+    name: ledgerflow-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /v3/api-docs
+    envVars:
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase:
+          name: ledgerflow-db
+          property: user
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase:
+          name: ledgerflow-db
+          property: password
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: APP_JWT_SECRET
+        generateValue: true
