@@ -12,7 +12,10 @@ RUN mvn -q -DskipTests package
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 
-RUN useradd -r -s /bin/false appuser
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -r -s /bin/false appuser
 COPY --from=build /app/target/*.jar app.jar
 USER appuser
 

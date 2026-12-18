@@ -16,7 +16,7 @@ services:
       timeout: 5s
       retries: 10
 
-  app:
+  api:
     build: .
     container_name: ledgerflow-api
     depends_on:
@@ -27,8 +27,25 @@ services:
       SPRING_DATASOURCE_USERNAME: ledgerflow
       SPRING_DATASOURCE_PASSWORD: ledgerflow
       APP_JWT_SECRET: ${APP_JWT_SECRET:-ledgerflow-dev-secret-key-change-me-please-32-bytes-min}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173}
+      APP_RATE_LIMIT_TRUST_FORWARDED: "true"
     ports:
       - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  web:
+    build: ./frontend
+    container_name: ledgerflow-web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "5173:80"
 
 volumes:
   ledgerflow_pgdata:

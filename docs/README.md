@@ -80,23 +80,24 @@ src/main/java/com/ledgerflow/api/
 - Maven 3.9+
 - Docker (for PostgreSQL)
 
-### Option A: Docker Compose (app + PostgreSQL)
+### Option A: Docker Compose (Postgres + API + React)
 
 ```bash
 docker compose up --build
 ```
 
-This starts PostgreSQL 16 and the LedgerFlow API together.
+This starts PostgreSQL 16, the LedgerFlow API, and the React dashboard.
 
-### Option B: Run app locally (PostgreSQL in Docker)
+- Dashboard: `http://localhost:5173`
+- API: `http://localhost:8080`
+
+### Option B: Run the API locally (PostgreSQL in Docker)
+
+Requires Java 21 and Maven 3.9+.
 
 ```bash
-# 1) Start PostgreSQL
 docker compose up -d postgres
-
-# 2) Run the API
-# If your default Maven JVM is older than 21, set JAVA_HOME:
-JAVA_HOME=$(/usr/libexec/java_home -v 25) mvn spring-boot:run
+mvn spring-boot:run
 ```
 
 Common shortcuts are available via `Makefile` (`make up-db`, `make run`, `make test`, `make up`).
@@ -173,9 +174,10 @@ Returns an RFC 7807 `ProblemDetail` (`409 Conflict`).
 The integration test suite includes a real concurrency test that fires **20 concurrent transfers** against the same wallet and asserts exact final balances and ledger integrity.
 
 ```bash
-docker compose up -d
-JAVA_HOME=$(/usr/libexec/java_home -v 25) mvn clean test
+mvn clean test
 ```
+
+Tests start PostgreSQL with Testcontainers. Docker must be running; you do not need to start a database yourself. Use Java 21.
 
 ## Deployment (Render)
 

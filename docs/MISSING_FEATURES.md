@@ -1,102 +1,85 @@
 # Missing Features / Gaps (Project Scan)
 
-This document lists what the current LedgerFlow implementation does **not** have yet (or only partially has). It’s based on a scan of the codebase (`src/main/java`, `src/main/resources`, tests, Docker/Render setup).
+This document lists what LedgerFlow still does **not** have. It is a roadmap, not a bug list. Items that used to be gaps and are now implemented are called out first so the rest of the list stays honest.
 
-## Implemented (current)
+## Implemented
 
-- User registration + login (JWT)
-- Wallet auto-provisioned on registration (initial sandbox balance)
+- User registration and login (JWT). `APP_JWT_SECRET` overrides `app.jwt.secret`.
+- Wallet auto-provisioned on registration, funded by an opening double-entry transfer from an internal treasury so the ledger explains the sandbox balance.
 - `GET /api/wallets/me`
-- `POST /api/transfers` with `Idempotency-Key`
+- `GET /api/wallets/transactions` with a max page size of 100 and an optional `type=DEBIT|CREDIT` filter
+- `GET /api/wallets/reconcile` — recomputes the balance from immutable `ledger_entries` and reports `BALANCED` or `DRIFT_DETECTED`
+- `POST /api/transfers` with `Idempotency-Key` (`201` on create, `200` + `X-Idempotent-Replay: true` on a safe retry)
+- `GET /api/transfers/{id}` scoped to the authenticated user's wallet (other users receive `404`)
+- Currency match check on transfers (RFC 7807 `ProblemDetail` on mismatch)
 - Double-entry ledger entries (DEBIT/CREDIT) per transfer
 - Pessimistic wallet locking in deterministic order
-- Paginated transaction history (`GET /api/wallets/transactions`)
-- RFC 7807 `ProblemDetail` error responses
+- Explicit CORS (`APP_CORS_ALLOWED_ORIGINS`)
+- Token-bucket rate limits on `/api/auth/**` and `/api/transfers/**`
+- `X-Request-Id` correlation id on responses and in the log pattern
+- Spring Boot Actuator: public `/actuator/health` and `/actuator/info`, authenticated `/actuator/metrics`. `env`, `configprops`, `heapdump`, and `shutdown` are disabled.
 - Flyway schema + `ddl-auto=validate`
-- OpenAPI/Swagger UI
-- Concurrency integration test (20 parallel transfers)
+- Index `idx_ledger_entries_wallet_id_created_at` on `ledger_entries (wallet_id, created_at DESC)` — already created in `V1__init.sql`
+- OpenAPI / Swagger UI
+- Testcontainers + JUnit 5 + MockMvc suite: auth, wallet reconciliation, transfer failures, 20-thread transfer and idempotency races, insufficient-funds race, rate limits
+- React + TypeScript dashboard (auth, reconciliation badge, idempotent transfer replay, paginated ledger)
+- Docker Compose for Postgres + API + web, and GitHub Actions CI
 
 ---
 
-## Missing / recommended next features
+## Still missing
 
 ### 1) Auth & identity
-- **Refresh tokens / logout / token revocation** (JWT is stateless; no revocation list)
-- **Password change / forgot-password / reset flow**
-- **Email verification**
-- **Account lockout / brute-force protection** for login
-- **Roles/permissions** (admin/user) and admin endpoints
-- **MFA/2FA** (optional for wallet security)
+- Refresh tokens / logout / token revocation (JWT is stateless; no revocation list)
+- Password change / forgot-password / reset flow
+- Email verification
+- Account lockout beyond the in-memory auth rate limit
+- Roles/permissions (admin/user) and admin endpoints
+- MFA/2FA
 
 ### 2) Wallet & money operations
-- **Deposit / withdraw / top-up** endpoints (currently only registration seeds balance)
-- **External payment provider integration** (bank/card/mobile money) — not present
-- **Pending balance / holds** (for authorization-capture flows)
-- **Wallet status** (ACTIVE/FROZEN/CLOSED) and freeze/unfreeze controls
-- **Currency enforcement across transfers** (wallet has `currency`, but transfer doesn’t validate currency rules beyond stored wallet values)
-- **Balance/amount limits** (min/max transfer, daily limits)
+- Deposit / withdraw / top-up endpoints (registration still seeds the only inbound funds, via the treasury opening transfer)
+- External payment provider integration
+- Pending balance / holds
+- Wallet status (ACTIVE/FROZEN/CLOSED) and freeze/unfreeze controls
+- Balance and amount limits beyond the positive-amount and sufficient-funds checks (daily limits, per-transfer max)
 
 ### 3) Transfer features
-- **Get transfer by ID** (`GET /api/transfers/{id}`)
-- **List transfers** (filter by status/date/counterparty)
-- **Transfer reversal/refund/compensation flow** (no reversal model; ledger is immutable which is good, but reversals need explicit compensating entries)
-- **Fees** (fee ledger entries / fee wallet)
-- **Idempotency key TTL/cleanup job** (table grows forever)
-- **Better IN_PROGRESS idempotency recovery** (stuck keys if process crashes mid-request; currently returns 409 “in progress”)
-- **Idempotency scope for other POST endpoints** (only transfers use it)
+- List transfers (filter by status/date/counterparty). History is exposed as ledger entries, not as a transfer list.
+- Transfer reversal / refund (the ledger is immutable, so this needs explicit compensating entries)
+- Fees (fee ledger entries / fee wallet)
+- Idempotency key TTL / cleanup job
+- Recovery for idempotency keys left `IN_PROGRESS` after a crash
+- Idempotency on POST endpoints other than transfers
 
 ### 4) Ledger & reporting
-- **Balance reconciliation/reporting endpoints**
-- **Statement export** (CSV/PDF)
-- **Audit trail for non-ledger actions** (login attempts, admin actions)
-- **Running balance verification job** (recompute from ledger to detect drift)
+- Statement export (CSV/PDF)
+- Audit trail for non-ledger actions (login attempts, admin actions)
+- A scheduled job that reconciles every wallet, not only the authenticated user's on-demand check
 
 ### 5) Security hardening
-- **Rate limiting** (especially auth and transfer endpoints)
-- **CORS policy** (no explicit CORS configuration)
-- **Security headers** (CSP/HSTS etc., depending on deployment)
-- **Secret management** (JWT secret is dev-default in config; prod must override)
-- **Request correlation IDs / audit logging**
-- **Input abuse protections** (max description length enforced, but no global request size/rate policies)
+- Security headers (CSP, HSTS) on the web tier
+- External secret manager / secret rotation (the JWT secret is env-overridable, not rotated)
+- Distributed rate limiting (the current limiter is in-memory and per instance)
+- Refresh-token and step-up authentication
 
-### 6) Observability & operations
-- **Spring Boot Actuator** (`/health`, metrics, readiness/liveness)
-- **Structured JSON logging** + trace IDs
-- **Metrics** (transfer success/failure, lock contention, latency)
-- **Distributed tracing** (OpenTelemetry)
+### 6) Observability
+- Structured JSON logging
+- Business metrics (transfer success/failure, lock wait)
+- Distributed tracing (OpenTelemetry)
 
-### 7) API & data model gaps
-- **DB index for ledger history query** (`ledger_entries(wallet_id, created_at desc)`) — query exists but no explicit index in migration
-- **Pagination guardrails** (max page size)
-- **More specific OpenAPI schemas** for `ProblemDetail` on all endpoints
-- **API versioning policy** (only `/api/...` path, no explicit version)
-- **User/profile endpoint** (`/api/users/me`)
-
-### 8) Testing gaps
-Current test coverage is minimal:
-- Only `TransferConcurrencyIntegrationTest` (2 tests)
-
-Missing tests:
-- Auth controller/service tests (register/login/validation/duplicate email)
-- Wallet controller/service tests
-- Transfer failure cases (same wallet, missing key, insufficient funds, wallet not found)
-- HTTP-level idempotency behavior tests (MockMvc)
-- Concurrency test for insufficient funds race (many debits should not go negative)
-- Repository/JPA constraint tests
-
-### 9) Product/UX gaps (if building a real app)
-- Notifications (transfer sent/received)
-- Beneficiaries / contacts
-- Search/filter transactions
-- Webhooks
-- Multi-tenant/org support
+### 7) API & product
+- API versioning policy (paths are `/api/...` with no explicit version)
+- `GET /api/users/me`
+- Richer OpenAPI schemas for `ProblemDetail` on every endpoint
+- Notifications, beneficiaries, webhooks, multi-tenant orgs
 
 ---
 
-## Priority suggestion (practical)
+## Sensible next increments
 
-1. **Actuator health + request logging/correlation IDs** (ops)
-2. **DB index for ledger history** + pagination max size (performance/safety)
-3. **Transfer lookup/list endpoints** (API completeness)
-4. **Auth hardening** (rate limit, password change/reset, refresh tokens)
-5. **Admin/audit/reconciliation tools** (production operations) 
+1. Idempotency key TTL and crash recovery for `IN_PROGRESS` keys
+2. Compensating reversal entries
+3. JSON logs and a couple of transfer metrics
+4. Refresh tokens and a real password reset
+5. Distributed rate limiting if the API is run as more than one instance

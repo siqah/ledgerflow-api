@@ -224,31 +224,39 @@ This protects data integrity even under concurrency.
 
 ---
 
-## 11. Current security gaps (important)
+## 11. Hardening that is in place
+
+- **CORS allowlist.** `app.cors.allowed-origins`, overridden by `APP_CORS_ALLOWED_ORIGINS`. Credentials are not allowed; the browser sends the JWT in `Authorization`.
+- **Rate limits.** In-memory token buckets on `/api/auth/**` and `/api/transfers/**`. Excess requests get `429` `ProblemDetail` and `Retry-After`. This is per process, not a global lockout.
+- **Correlation ids.** Every response carries `X-Request-Id` (generated, or echoed when the inbound value is a short safe token). The same id is in the log pattern.
+- **Actuator.** Only `health`, `info`, and `metrics` are exposed. Health and info are public; health details stay hidden from anonymous callers. Metrics require a JWT. `env`, `configprops`, `heapdump`, and `shutdown` are disabled.
+- **JWT secret.** `APP_JWT_SECRET` overrides the dev default. The default is not a production secret.
+
+## 12. Current security gaps (important)
 
 These are not implemented yet:
 
 - Refresh tokens / logout / token revocation
-- Rate limiting / brute-force protection
-- CORS allowlist configuration
-- Account lockout after failed logins
+- Account lockout beyond the in-memory auth rate limit
 - MFA/2FA
 - Role-based admin access
 - Audit logs / security event monitoring
 - Secret rotation / external secret manager
-- Actuator security/health hardening for production
+- Distributed rate limiting across multiple API instances
+- Browser security headers (CSP, HSTS) on the web tier
 
 See `MISSING_FEATURES.md` for the full list.
 
 ---
 
-## 12. Production checklist (minimum)
+## 13. Production checklist (minimum)
 
 Before real production use:
-- Set a strong `APP_JWT_SECRET` (long random value, not the default)
+- Set a strong `APP_JWT_SECRET` (long random value, at least 32 bytes, not the default)
+- Set `APP_CORS_ALLOWED_ORIGINS` to the real frontend origin
 - Use HTTPS only
 - Use real DB credentials/secrets via environment/secret manager
-- Add rate limiting on auth and transfer endpoints
-- Add monitoring/alerting and audit logs
-- Add token refresh/revocation strategy
-- Review CORS and security headers for your frontend domain
+- Put the API behind a proxy that sets `X-Forwarded-For` only if `APP_RATE_LIMIT_TRUST_FORWARDED=true`
+- Add monitoring/alerting and audit logs on top of Actuator
+- Add token refresh/revocation
+- Add a distributed rate limiter if you run more than one instance

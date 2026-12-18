@@ -15,11 +15,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/transfers")
@@ -56,7 +60,30 @@ public class TransferController {
                     description = "Unique key for idempotent transfer requests (retries with same key return the original result).")
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody TransferRequest request) {
-        TransferResponse response = transferService.transfer(user.id(), idempotencyKey, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        TransferOutcome outcome = transferService.transfer(user.id(), idempotencyKey, request);
+        if (outcome.replayed()) {
+            return ResponseEntity.ok()
+                    .header("X-Idempotent-Replay", "true")
+                    .body(outcome.transfer());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(outcome.transfer());
+    }
+
+    @GetMapping("/{id}")
+    @Operation(
+            summary = "Get a transfer",
+            description = "Returns a transfer when the authenticated user's wallet is the sender or the receiver."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Transfer found"),
+            @ApiResponse(responseCode = "401", description = "Unauthorized",
+                    content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description = "Transfer not found",
+                    content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public TransferResponse getTransfer(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id) {
+        return transferService.getForUser(user.id(), id);
     }
 }

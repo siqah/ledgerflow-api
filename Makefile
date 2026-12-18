@@ -1,10 +1,10 @@
-.PHONY: up up-db down build test run
+.PHONY: up up-db down build test test-frontend run
 
-# Start full stack (PostgreSQL + API)
+# Start PostgreSQL, the API, and the React app
 up:
 	docker compose up --build
 
-# Start PostgreSQL only (for local mvn spring-boot:run)
+# Start PostgreSQL only (for local mvn spring-boot:run and npm run dev)
 up-db:
 	docker compose up -d postgres
 
@@ -12,14 +12,21 @@ up-db:
 down:
 	docker compose down
 
-# Build the application (skip tests)
+# Build the API (skip tests)
 build:
 	mvn -DskipTests clean package
 
-# Run tests (requires PostgreSQL running: make up-db)
+# Backend tests. Requires Docker; Testcontainers starts PostgreSQL.
 test:
 	mvn clean test
 
-# Run API locally (requires PostgreSQL running: make up-db)
+# Frontend typecheck, tests, and production build
+test-frontend:
+	npm --prefix frontend ci
+	npm --prefix frontend run typecheck
+	npm --prefix frontend test
+	npm --prefix frontend run build
+
+# Run the API locally (requires PostgreSQL: make up-db). Needs Java 21.
 run:
 	mvn spring-boot:run
