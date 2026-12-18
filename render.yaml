@@ -10,7 +10,7 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /v3/api-docs
+    healthCheckPath: /actuator/health
     envVars:
       - key: SPRING_DATASOURCE_USERNAME
         fromDatabase:

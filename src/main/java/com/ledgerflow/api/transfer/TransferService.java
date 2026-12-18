@@ -48,8 +48,24 @@ public class TransferService {
         this.entityManager = entityManager;
     }
 
+    @Transactional(readOnly = true)
+    public TransferResponse getForUser(UUID userId, UUID transferId) {
+        Transfer transfer = transferRepository.findById(transferId)
+                .orElseThrow(() -> new NotFoundException("Transfer not found."));
+        Wallet wallet = walletRepository.findByUserId(userId)
+                .orElseThrow(() -> new NotFoundException("Wallet not found for the authenticated user."));
+
+        UUID walletId = wallet.getId();
+        boolean participant = transfer.getSenderWallet().getId().equals(walletId)
+                || transfer.getReceiverWallet().getId().equals(walletId);
+        if (!participant) {
+            throw new NotFoundException("Transfer not found.");
+        }
+        return TransferResponse.from(transfer);
+    }
+
     @Transactional
-    public TransferResponse transfer(UUID userId, String idempotencyKey, TransferRequest request) {
+    public TransferOutcome transfer(UUID userId, String idempotencyKey, TransferRequest request) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             throw new IllegalArgumentException("Idempotency-Key header is required.");
         }
@@ -83,17 +99,17 @@ public class TransferService {
         key.markCompleted(transfer);
         idempotencyKeyRepository.save(key);
 
-        return TransferResponse.from(transfer);
+        return new TransferOutcome(TransferResponse.from(transfer), false);
     }
 
-    private TransferResponse handleExisting(IdempotencyKey existing, String requestHash) {
+    private TransferOutcome handleExisting(IdempotencyKey existing, String requestHash) {
         if (!existing.getRequestHash().equals(requestHash)) {
             throw new ConflictException("Idempotency-Key has already been used with a different request payload.");
         }
         if (existing.getStatus() != IdempotencyStatus.COMPLETED || existing.getTransfer() == null) {
             throw new ConflictException("A transfer with this Idempotency-Key is already in progress. Retry shortly.");
         }
-        return TransferResponse.from(existing.getTransfer());
+        return new TransferOutcome(TransferResponse.from(existing.getTransfer()), true);
     }
 
     private Transfer executeTransfer(UUID userId, TransferRequest request) {
@@ -122,6 +138,12 @@ public class TransferService {
 
         Wallet lockedSender = firstLocked.getId().equals(senderWalletId) ? firstLocked : secondLocked;
         Wallet lockedReceiver = firstLocked.getId().equals(receiverWalletId) ? firstLocked : secondLocked;
+
+        if (!lockedSender.getCurrency().equalsIgnoreCase(lockedReceiver.getCurrency())) {
+            throw new IllegalArgumentException(
+                    "Currency mismatch: sender wallet is " + lockedSender.getCurrency()
+                            + " and receiver wallet is " + lockedReceiver.getCurrency() + ".");
+        }
 
         BigDecimal amount = request.amount();
         if (amount == null || amount.signum() <= 0) {

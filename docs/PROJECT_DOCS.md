@@ -96,7 +96,7 @@ sequenceDiagram
     TS->>DB: Find idempotency record (user_id, idem_key)
     alt Same key + same payload + COMPLETED
         TS->>DB: Load existing transfer
-        TS-->>C: 201 Original TransferResponse (idempotent replay)
+        TS-->>C: 200 Original TransferResponse (idempotent replay)
     else Same key + different payload
         TS-->>C: 409 ProblemDetail
     else Same key + IN_PROGRESS
@@ -331,7 +331,7 @@ Auth: Bearer JWT required.
 
 Returns paginated ledger entries for the authenticated user's wallet, newest first.
 
-Response `200` (Spring Page shape):
+Response `200` (Spring Data `PagedModel`):
 ```json
 {
   "content": [
@@ -341,16 +341,16 @@ Response `200` (Spring Page shape):
       "type": "DEBIT",
       "amount": 150.0000,
       "balanceAfter": 850.0000,
-      "counterpartyWalletId": "uuid",
       "description": "Lunch",
       "createdAt": "2026-12-14T10:00:00Z"
     }
   ],
-  "pageable": { "...": "..." },
-  "totalElements": 1,
-  "totalPages": 1,
-  "size": 20,
-  "number": 0
+  "page": {
+    "size": 20,
+    "number": 0,
+    "totalElements": 1,
+    "totalPages": 1
+  }
 }
 ```
 
@@ -371,8 +371,10 @@ docker compose up --build
 ### Option B: Local app + Docker Postgres
 ```bash
 docker compose up -d postgres
-JAVA_HOME=$(/usr/libexec/java_home -v 25) mvn spring-boot:run
+mvn spring-boot:run
 ```
+
+Requires Java 21.
 
 ### URLs
 - API: `http://localhost:8080`
@@ -420,11 +422,10 @@ curl -s "http://localhost:8080/api/wallets/transactions?page=0&size=20" -H "Auth
 
 ## 8. Testing
 
-Run all tests (requires PostgreSQL running):
+Run all tests with Java 21. Testcontainers starts PostgreSQL; Docker must be available.
 
 ```bash
-docker compose up -d postgres
-JAVA_HOME=$(/usr/libexec/java_home -v 25) mvn clean test
+mvn clean test
 ```
 
 Key test: `src/test/java/com/ledgerflow/api/transfer/TransferConcurrencyIntegrationTest.java`

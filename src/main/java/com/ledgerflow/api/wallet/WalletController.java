@@ -1,5 +1,6 @@
 package com.ledgerflow.api.wallet;
 
+import com.ledgerflow.api.ledger.LedgerEntryType;
 import com.ledgerflow.api.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -12,6 +13,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,10 +35,25 @@ public class WalletController {
     }
 
     @GetMapping("/transactions")
-    @Operation(summary = "Get wallet transaction history", description = "Returns paginated double-entry ledger transactions for the authenticated user's wallet (newest first).")
+    @Operation(
+            summary = "Get wallet transaction history",
+            description = "Returns paginated double-entry ledger transactions for the authenticated user's wallet (newest first). Page size is capped."
+    )
     public Page<WalletTransactionResponse> transactions(
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
-            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return walletService.getMyTransactions(user.id(), pageable);
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) LedgerEntryType type) {
+        return walletService.getMyTransactions(user.id(), pageable, size, type);
+    }
+
+    @GetMapping("/reconcile")
+    @Operation(
+            summary = "Reconcile wallet balance",
+            description = "Recomputes the wallet balance from immutable ledger entries and compares it with the stored balance."
+    )
+    public ReconciliationResponse reconcile(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
+        return walletService.reconcile(user.id());
     }
 }
